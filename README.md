@@ -1,51 +1,37 @@
 # Multimodal RAG Intelligence Engine
 
-Ask questions across multiple PDFs and get answers grounded in the source documents, with the source file and page cited.
+I built this to ask questions across a bunch of PDFs at once and actually see where the answer came from.
 
-**Problem:** Important information is buried across long PDFs. Keyword search finds pages, not answers, and generic chatbots answer without showing where the answer came from.
+Normal search just gives you pages. I wanted answers, but with the source file and page number attached so I could check them myself. That citation part is the main thing I cared about here.
 
 ## How it works
 
+1. You upload PDFs in the Streamlit sidebar.
+2. PyMuPDF reads each page and keeps the page number and file name as metadata.
+3. The text gets split into chunks (1,200 characters, 200 overlap).
+4. Hugging Face embeddings (`all-MiniLM-L6-v2`) turn the chunks into vectors, stored in ChromaDB.
+5. When you ask a question, it pulls the 5 closest chunks and sends them to the LLM (Groq, `gpt-oss-20b`, temperature 0).
+6. The prompt forces the model to answer only from that context and list the source file and page at the end.
+
 ```mermaid
 flowchart LR
-    A[Upload PDFs] --> B[PyMuPDF extraction<br/>with page metadata]
-    B --> C[Recursive text splitting<br/>1,200 chars, 200 overlap]
-    C --> D[Hugging Face embeddings<br/>all-MiniLM-L6-v2]
-    D --> E[(ChromaDB<br/>vector store)]
-    F[User question] --> G[Retriever, top 5 chunks]
+    A[Upload PDFs] --> B[PyMuPDF<br/>page + file metadata]
+    B --> C[Text splitting]
+    C --> D[Embeddings]
+    D --> E[(ChromaDB)]
+    F[Your question] --> G[Top 5 chunks]
     E --> G
-    G --> H[Groq LLM<br/>gpt-oss-20b, temperature 0]
-    H --> I[Answer with<br/>source file + page citation]
+    G --> H[Groq LLM]
+    H --> I[Answer + source and page]
 ```
 
-## Features
+## Versions in this repo
 
-- Multi-PDF ingestion in one session
-- Page-level metadata and source tracking on every chunk
-- Semantic search with Hugging Face embeddings and ChromaDB
-- Retrieval-augmented generation with LangChain
-- Prompt-enforced citations: every answer lists the source file and page used
-- Streamlit chat UI with session history and reset
+- `chat-with-pdf-v1/` — first version, basic chat with one PDF
+- `chat-with-pdf-v2/` — cleaner retrieval and UI
+- `chat-with-pdf-v3/` — multiple PDFs, source tracking, citations. This is the one to run.
 
-## Tech stack
-
-| Layer | Tools |
-|---|---|
-| UI | Streamlit |
-| Document parsing | PyMuPDF |
-| Chunking | LangChain RecursiveCharacterTextSplitter |
-| Embeddings | Hugging Face `all-MiniLM-L6-v2` |
-| Vector store | ChromaDB |
-| LLM | Groq `openai/gpt-oss-20b` |
-| Orchestration | LangChain retrieval chains |
-
-## Versions
-
-- `chat-with-pdf-v1/` — first working chat-with-PDF prototype
-- `chat-with-pdf-v2/` — improved retrieval and UI
-- `chat-with-pdf-v3/` — multi-PDF support, metadata source tracking, and enforced citations
-
-## Run it
+## Try it yourself
 
 ```bash
 git clone https://github.com/Rohith52/multimodal-rag-intelligence-engine.git
@@ -53,23 +39,23 @@ cd multimodal-rag-intelligence-engine
 pip install -r requirements.txt
 ```
 
-Create a `.env` file with your Groq API key:
+You need a Groq API key. Put it in a `.env` file:
 
 ```text
 GROQ_API_KEY=your_key_here
 ```
 
-Then start the app:
+Then run:
 
 ```bash
 streamlit run chat-with-pdf-v3/app_v3.py
 ```
 
-Upload one or more PDFs in the sidebar, wait for indexing, and ask questions in the chat.
+Upload a few PDFs, wait for indexing to finish, and start asking questions. Try asking something that is only in one of the files and check if the citation points to the right page.
 
-## Next improvements
+## What I would improve next
 
-- Hybrid search (vector + BM25) with reranking
-- Retrieval evaluation with a labeled question set
-- Persistent index so documents do not need re-embedding each session
-- Table and image extraction for truly multimodal documents
+- Right now it re-indexes every session. Saving the index would make repeat use much faster.
+- Search is vector-only. Adding keyword search and reranking should help with exact terms like names and IDs.
+- Tables and images in PDFs are not handled well yet. That is the next real step for the "multimodal" part.
+- I want a small test set of questions with known answers so I can measure retrieval quality instead of guessing.
